@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.warehouse.mapper.OutStockMapper">
+
+    <!-- 结果映射（含联表字段） -->
+    <resultMap id="ResultMap" type="com.warehouse.entity.OutStock">
+        <id column="id" property="id"/>
+        <result column="order_no" property="orderNo"/>
+        <result column="product_id" property="productId"/>
+        <result column="quantity" property="quantity"/>
+        <result column="operator" property="operator"/>
+        <result column="remark" property="remark"/>
+        <result column="create_time" property="createTime"/>
+        <result column="status" property="status"/>
+        <result column="product_name" property="productName"/>
+    </resultMap>
+
+    <!-- 查询全部出库记录（联表查商品名，只查未删除） -->
+    <select id="selectAllWithProduct" resultMap="ResultMap">
+        SELECT o.id, o.order_no, o.product_id, o.quantity, o.operator, o.remark, o.create_time,
+               o.status, o.deleted,
+               p.name AS product_name
+        FROM out_stock o
+        LEFT JOIN product p ON o.product_id = p.id
+        WHERE o.deleted = 0
+        ORDER BY o.id DESC
+    </select>
+
+    <!-- 回收站：查询已删除的出库记录 -->
+    <select id="selectRecyclebin" resultMap="ResultMap">
+        SELECT o.id, o.order_no, o.product_id, o.quantity, o.operator, o.remark, o.create_time,
+               o.status, o.deleted,
+               p.name AS product_name
+        FROM out_stock o
+        LEFT JOIN product p ON o.product_id = p.id
+        WHERE o.deleted = 1
+        ORDER BY o.id DESC
+    </select>
+
+    <!-- 根据主键查询出库记录 -->
+    <select id="selectById" resultMap="ResultMap">
+        SELECT * FROM out_stock WHERE id = #{id}
+    </select>
+
+    <!-- 新增出库记录 -->
+    <insert id="insert" parameterType="com.warehouse.entity.OutStock" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO out_stock(order_no, product_id, quantity, operator, remark, create_time, status)
+        VALUES(#{orderNo}, #{productId}, #{quantity}, #{operator}, #{remark}, NOW(), #{status})
+    </insert>
+
+    <!-- 更新出库单审核状态 -->
+    <update id="updateStatus">
+        UPDATE out_stock SET status = #{status} WHERE id = #{id}
+    </update>
+
+    <!-- 根据主键彻底删除出库记录（回收站里彻底清除时用） -->
+    <delete id="deleteById">
+        DELETE FROM out_stock WHERE id = #{id}
+    </delete>
+
+    <!-- 软删除出库记录（标记 deleted=1，从正常列表隐藏） -->
+    <update id="softDeleteById">
+        UPDATE out_stock SET deleted = 1 WHERE id = #{id}
+    </update>
+
+    <!-- 恢复出库记录（回收站还原，deleted=0） -->
+    <update id="restoreById">
+        UPDATE out_stock SET deleted = 0 WHERE id = #{id}
+    </update>
+
+</mapper>

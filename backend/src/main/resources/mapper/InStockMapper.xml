@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.warehouse.mapper.InStockMapper">
+
+    <!-- 结果映射（含联表字段） -->
+    <resultMap id="ResultMap" type="com.warehouse.entity.InStock">
+        <id column="id" property="id"/>
+        <result column="order_no" property="orderNo"/>
+        <result column="product_id" property="productId"/>
+        <result column="quantity" property="quantity"/>
+        <result column="operator" property="operator"/>
+        <result column="remark" property="remark"/>
+        <result column="create_time" property="createTime"/>
+        <result column="product_name" property="productName"/>
+    </resultMap>
+
+    <!-- 查询全部入库记录（联表查商品名，只查未删除） -->
+    <select id="selectAllWithProduct" resultMap="ResultMap">
+        SELECT i.id, i.order_no, i.product_id, i.quantity, i.operator, i.remark, i.create_time,
+               i.deleted,
+               p.name AS product_name
+        FROM in_stock i
+        LEFT JOIN product p ON i.product_id = p.id
+        WHERE i.deleted = 0
+        ORDER BY i.id DESC
+    </select>
+
+    <!-- 回收站：查询已删除的入库记录 -->
+    <select id="selectRecyclebin" resultMap="ResultMap">
+        SELECT i.id, i.order_no, i.product_id, i.quantity, i.operator, i.remark, i.create_time,
+               i.deleted,
+               p.name AS product_name
+        FROM in_stock i
+        LEFT JOIN product p ON i.product_id = p.id
+        WHERE i.deleted = 1
+        ORDER BY i.id DESC
+    </select>
+
+    <!-- 新增入库记录 -->
+    <insert id="insert" parameterType="com.warehouse.entity.InStock" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO in_stock(order_no, product_id, quantity, operator, remark, create_time)
+        VALUES(#{orderNo}, #{productId}, #{quantity}, #{operator}, #{remark}, NOW())
+    </insert>
+
+    <!-- 根据主键查询入库记录 -->
+    <select id="selectById" resultMap="ResultMap">
+        SELECT * FROM in_stock WHERE id = #{id}
+    </select>
+
+    <!-- 根据主键彻底删除入库记录（回收站里彻底清除时用） -->
+    <delete id="deleteById">
+        DELETE FROM in_stock WHERE id = #{id}
+    </delete>
+
+    <!-- 软删除入库记录（标记 deleted=1，从正常列表隐藏） -->
+    <update id="softDeleteById">
+        UPDATE in_stock SET deleted = 1 WHERE id = #{id}
+    </update>
+
+    <!-- 恢复入库记录（回收站还原，deleted=0） -->
+    <update id="restoreById">
+        UPDATE in_stock SET deleted = 0 WHERE id = #{id}
+    </update>
+
+</mapper>

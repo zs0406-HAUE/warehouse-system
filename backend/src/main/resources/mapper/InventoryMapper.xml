@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.warehouse.mapper.InventoryMapper">
+
+    <!-- 结果映射（含联表字段） -->
+    <resultMap id="ResultMap" type="com.warehouse.entity.Inventory">
+        <id column="product_id" property="productId"/>
+        <result column="quantity" property="quantity"/>
+        <result column="update_time" property="updateTime"/>
+        <result column="product_name" property="productName"/>
+        <result column="unit" property="unit"/>
+    </resultMap>
+
+    <!-- 查询全部库存（联表查商品名） -->
+    <select id="selectAllWithProduct" resultMap="ResultMap">
+        SELECT i.product_id, i.quantity, i.update_time, p.name AS product_name, p.unit
+        FROM inventory i
+        LEFT JOIN product p ON i.product_id = p.id
+        ORDER BY i.product_id ASC
+    </select>
+
+    <!-- 根据商品ID查询库存 -->
+    <select id="selectByProductId" resultMap="ResultMap">
+        SELECT product_id, quantity, update_time
+        FROM inventory
+        WHERE product_id = #{productId}
+    </select>
+
+    <!-- 增加库存 -->
+    <update id="increaseQuantity">
+        UPDATE inventory
+        SET quantity = quantity + #{quantity}, update_time = NOW()
+        WHERE product_id = #{productId}
+    </update>
+
+    <!-- 减少库存 -->
+    <update id="decreaseQuantity">
+        UPDATE inventory
+        SET quantity = quantity - #{quantity}, update_time = NOW()
+        WHERE product_id = #{productId}
+    </update>
+
+    <!-- 新增库存记录 -->
+    <insert id="insert" parameterType="com.warehouse.entity.Inventory">
+        INSERT INTO inventory(product_id, quantity, update_time)
+        VALUES(#{productId}, #{quantity}, NOW())
+    </insert>
+
+</mapper>

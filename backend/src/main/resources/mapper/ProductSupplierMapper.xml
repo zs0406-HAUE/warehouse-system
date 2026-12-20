@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.warehouse.mapper.ProductSupplierMapper">
+
+    <!-- 结果映射（供应商） -->
+    <resultMap id="SupplierResultMap" type="com.warehouse.entity.Supplier">
+        <id column="id" property="id"/>
+        <result column="name" property="name"/>
+        <result column="contact" property="contact"/>
+        <result column="phone" property="phone"/>
+        <result column="address" property="address"/>
+        <result column="remark" property="remark"/>
+        <result column="create_time" property="createTime"/>
+    </resultMap>
+
+    <!-- 根据商品ID查询关联的供应商列表 -->
+    <select id="selectSuppliersByProductId" resultMap="SupplierResultMap">
+        SELECT s.id, s.name, s.contact, s.phone, s.address, s.remark, s.create_time
+        FROM supplier s
+        INNER JOIN product_supplier ps ON ps.supplier_id = s.id
+        WHERE ps.product_id = #{productId}
+        ORDER BY s.id DESC
+    </select>
+
+    <!-- 根据商品ID删除全部关联 -->
+    <delete id="deleteByProductId">
+        DELETE FROM product_supplier WHERE product_id = #{productId}
+    </delete>
+
+    <!-- 新增商品-供应商关联 -->
+    <insert id="insertProductSupplier">
+        INSERT INTO product_supplier(product_id, supplier_id)
+        VALUES(#{productId}, #{supplierId})
+    </insert>
+
+</mapper>

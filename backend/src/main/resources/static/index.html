@@ -1,0 +1,1255 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>仓库管理系统</title>
+  <link rel="stylesheet" href="https://unpkg.com/element-plus/dist/index.css" />
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+  <script src="https://unpkg.com/element-plus"></script>
+  <script src="https://unpkg.com/element-plus/dist/locale/zh-cn.min.js"></script>
+  <script src="https://unpkg.com/@element-plus/icons-vue"></script>
+  <script src="https://unpkg.com/axios/dist/axios.min.js"></script>
+  <script src="https://unpkg.com/echarts@5/dist/echarts.min.js"></script>
+  <style>
+    html, body { margin: 0; padding: 0; }
+    body { font-family: "Helvetica Neue", Helvetica, "PingFang SC", "Microsoft YaHei", Arial, sans-serif; }
+    .login-wrapper {
+      height: 100vh; display: flex; justify-content: center; align-items: center;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    }
+    .login-card { width: 400px; }
+    .layout-header {
+      display: flex; justify-content: space-between; align-items: center;
+      background: #fff; border-bottom: 1px solid #eee; padding: 0 20px; height: 60px;
+    }
+    .layout-aside { background: #304156; }
+    .layout-aside .el-menu { border-right: none; }
+    .app-main { padding: 20px; background: #f0f2f5; min-height: calc(100vh - 60px); }
+    .table-toolbar { margin-bottom: 15px; }
+    /* 统计报表 */
+    .stat-cards { display: flex; gap: 15px; margin-bottom: 20px; flex-wrap: wrap; }
+    .stat-card {
+      flex: 1; min-width: 150px; background: #fff; border-radius: 8px; padding: 18px 20px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.06); position: relative; overflow: hidden;
+    }
+    .stat-card::before {
+      content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--c, #409eff);
+    }
+    .stat-card .stat-label { font-size: 13px; color: #909399; margin-bottom: 8px; }
+    .stat-card .stat-value { font-size: 26px; font-weight: bold; color: #303133; }
+    .stat-card .stat-unit { font-size: 13px; color: #909399; margin-left: 4px; }
+    .chart-row { display: flex; gap: 15px; margin-bottom: 15px; flex-wrap: wrap; }
+    .chart-box { flex: 1; min-width: 320px; background: #fff; border-radius: 8px; padding: 15px; box-shadow: 0 2px 8px rgba(0,0,0,.06); }
+    .chart-box h4 { margin: 0 0 10px; font-size: 15px; color: #303133; }
+    .chart-canvas { width: 100%; height: 300px; }
+    .low-stock-row { background: #fef0f0 !important; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <!-- 登录页 -->
+    <div v-if="!currentUser" class="login-wrapper">
+      <el-card class="login-card">
+        <h2 style="text-align:center;margin-top:0">仓库管理系统</h2>
+        <el-form :model="loginForm" label-width="70px" @submit.prevent="handleLogin">
+          <el-form-item label="用户名">
+            <el-input v-model="loginForm.username" placeholder="请输入用户名"></el-input>
+          </el-form-item>
+          <el-form-item label="密  码">
+            <el-input v-model="loginForm.password" type="password" placeholder="请输入密码" @keyup.enter="handleLogin"></el-input>
+          </el-form-item>
+          <el-form-item>
+            <el-button type="primary" style="width:100%" :loading="loginLoading" @click="handleLogin">登 录</el-button>
+          </el-form-item>
+        </el-form>
+      </el-card>
+    </div>
+
+    <!-- 主界面 -->
+    <el-container v-else style="height:100vh">
+      <el-header class="layout-header">
+        <div style="font-size:18px;font-weight:bold">仓库管理系统</div>
+        <div>
+          <span style="margin-right:15px">欢迎，{{ currentUser.username }}</span>
+          <el-button type="danger" size="small" @click="handleLogout">退出登录</el-button>
+        </div>
+      </el-header>
+      <el-container>
+        <el-aside width="200px" class="layout-aside">
+          <el-menu
+            :default-active="activeMenu"
+            background-color="#304156"
+            text-color="#fff"
+            active-text-color="#409eff"
+            @select="handleMenuSelect"
+          >
+            <el-menu-item index="user"><el-icon><User></User></el-icon><span>用户管理</span></el-menu-item>
+            <el-menu-item index="product"><el-icon><Goods></Goods></el-icon><span>商品管理</span></el-menu-item>
+            <el-menu-item index="warehouse"><el-icon><HomeFilled></HomeFilled></el-icon><span>仓库管理</span></el-menu-item>
+            <el-menu-item index="inStock"><el-icon><Download></Download></el-icon><span>入库管理</span></el-menu-item>
+            <el-menu-item index="outStock"><el-icon><Upload></Upload></el-icon><span>出库管理</span></el-menu-item>
+            <el-menu-item index="inventory"><el-icon><Search></Search></el-icon><span>库存查询</span></el-menu-item>
+            <el-menu-item index="statistics"><el-icon><DataAnalysis></DataAnalysis></el-icon><span>统计报表</span></el-menu-item>
+            <el-menu-item index="supplier"><el-icon><OfficeBuilding></OfficeBuilding></el-icon><span>供应商管理</span></el-menu-item>
+          </el-menu>
+        </el-aside>
+        <el-main class="app-main">
+          <!-- 用户管理 -->
+          <div v-if="activeMenu==='user'">
+            <div class="table-toolbar" style="display:flex;justify-content:space-between;align-items:center">
+              <el-input v-model="userKeyword" placeholder="搜索用户名 / 姓名" style="width:240px" clearable @input="userPg.pageNum = 1"></el-input>
+              <el-button v-if="isAdmin" type="primary" @click="openUserDialog()">新增用户</el-button>
+            </div>
+            <el-table :data="userPg.paged" border stripe>
+              <el-table-column prop="id" label="ID" width="80"></el-table-column>
+              <el-table-column prop="username" label="用户名"></el-table-column>
+              <el-table-column prop="realName" label="姓名"></el-table-column>
+              <el-table-column label="角色" width="110">
+                <template #default="scope">
+                  <el-tag :type="scope.row.role === 'admin' ? 'danger' : 'primary'">{{ scope.row.role === 'admin' ? '管理员' : '普通用户' }}</el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="操作" width="180">
+                <template #default="scope">
+                  <el-button v-if="isAdmin" size="small" @click="openUserDialog(scope.row)">编辑</el-button>
+                  <el-button v-if="isAdmin" size="small" type="danger" @click="deleteUser(scope.row)">删除</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+            <el-pagination style="margin-top:12px;justify-content:flex-end" background layout="total, sizes, prev, pager, next" :total="userPg.total" v-model:current-page="userPg.pageNum" v-model:page-size="userPg.pageSize" :page-sizes="[5, 10, 20, 50]" @size-change="userPg.pageNum = 1"></el-pagination>
+          </div>
+
+          <!-- 商品管理 -->
+          <div v-if="activeMenu==='product'">
+            <div class="table-toolbar" style="display:flex;justify-content:space-between;align-items:center">
+              <div style="display:flex;gap:10px">
+                <el-input v-model="productKeyword" placeholder="商品名称 / 编码关键字搜索" style="width:240px" clearable @input="productPg.pageNum = 1"></el-input>
+                <el-select v-model="productCategory" placeholder="全部分类" clearable style="width:150px" @change="productPg.pageNum = 1">
+                  <el-option v-for="c in productCategories" :key="c" :label="c" :value="c"></el-option>
+                </el-select>
+              </div>
+              <el-button v-if="isAdmin" type="primary" @click="openProductDialog()">新增商品</el-button>
+            </div>
+            <el-table :data="productPg.paged" border stripe @sort-change="productPg.onSortChange">
+              <el-table-column prop="id" label="ID" width="80" sortable="custom"></el-table-column>
+              <el-table-column prop="name" label="商品名称" sortable="custom"></el-table-column>
+              <el-table-column prop="code" label="商品编码" width="120" sortable="custom">
+                <template #default="scope"><span style="font-family:Consolas,monospace;color:#409eff">{{ scope.row.code || '-' }}</span></template>
+              </el-table-column>
+              <el-table-column prop="category" label="分类" sortable="custom"></el-table-column>
+              <el-table-column prop="price" label="单价(元)" width="110" sortable="custom"></el-table-column>
+              <el-table-column prop="unit" label="单位" width="70"></el-table-column>
+              <el-table-column prop="quantity" label="库存数量" width="120" sortable="custom">
+                <template #default="scope">
+                  <span :style="{color: (scope.row.quantity||0) < 20 ? '#f56c6c' : '#67c23a', fontWeight:'bold'}">{{ scope.row.quantity != null ? scope.row.quantity : 0 }}</span>
+                  <el-tag v-if="(scope.row.quantity||0) < 20" type="danger" size="small" style="margin-left:4px">预警</el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="所属仓库" width="140" prop="warehouseName" sortable="custom">
+                <template #default="scope">{{ scope.row.warehouseName || '-' }}</template>
+              </el-table-column>
+              <el-table-column label="图片" width="80">
+                <template #default="scope">
+                  <el-image v-if="scope.row.image" :src="scope.row.image" fit="cover" style="width:60px;height:60px" :preview-src-list="[scope.row.image]"></el-image>
+                  <span v-else>无图</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="操作" width="180">
+                <template #default="scope">
+                  <el-button v-if="isAdmin" size="small" @click="openProductDialog(scope.row)">编辑</el-button>
+                  <el-button v-if="isAdmin" size="small" type="danger" @click="deleteProduct(scope.row)">删除</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+            <el-pagination style="margin-top:12px;justify-content:flex-end" background layout="total, sizes, prev, pager, next" :total="productPg.total" v-model:current-page="productPg.pageNum" v-model:page-size="productPg.pageSize" :page-sizes="[5, 10, 20, 50]" @size-change="productPg.pageNum = 1"></el-pagination>
+          </div>
+
+          <!-- 仓库管理 -->
+          <div v-if="activeMenu==='warehouse'">
+            <div class="table-toolbar">
+              <el-button v-if="isAdmin" type="primary" @click="openWarehouseDialog()">新增仓库</el-button>
+            </div>
+            <el-table :data="warehousePg.paged" border stripe>
+              <el-table-column prop="id" label="ID" width="80"></el-table-column>
+              <el-table-column prop="name" label="仓库名称"></el-table-column>
+              <el-table-column label="仓库类型" width="110">
+                <template #default="scope"><el-tag type="info">{{ scope.row.type || '未设置' }}</el-tag></template>
+              </el-table-column>
+              <el-table-column prop="address" label="地址"></el-table-column>
+              <el-table-column prop="remark" label="备注"></el-table-column>
+              <el-table-column label="创建时间" width="160">
+                <template #default="scope">{{ formatDate(scope.row.createTime) }}</template>
+              </el-table-column>
+              <el-table-column label="操作" width="180">
+                <template #default="scope">
+                  <el-button v-if="isAdmin" size="small" @click="openWarehouseDialog(scope.row)">编辑</el-button>
+                  <el-button v-if="isAdmin" size="small" type="danger" @click="deleteWarehouse(scope.row)">删除</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+            <el-pagination style="margin-top:12px;justify-content:flex-end" background layout="total, sizes, prev, pager, next" :total="warehousePg.total" v-model:current-page="warehousePg.pageNum" v-model:page-size="warehousePg.pageSize" :page-sizes="[5, 10, 20, 50]" @size-change="warehousePg.pageNum = 1"></el-pagination>
+          </div>
+
+          <!-- 入库管理 -->
+          <div v-if="activeMenu==='inStock'">
+            <div class="table-toolbar" style="display:flex;gap:10px;align-items:center">
+              <el-input v-model="inStockKeyword" placeholder="搜索单号 / 商品名" style="width:220px" clearable @input="inStockPg.pageNum = 1"></el-input>
+              <el-button v-if="isAdmin" type="primary" @click="openInStockDialog()">新增入库</el-button>
+              <el-button :type="showInRecyclebin ? '' : 'warning'" plain @click="toggleInRecyclebin">
+                {{ showInRecyclebin ? '返回入库列表' : '回收站' }}
+              </el-button>
+            </div>
+            <el-table :data="inStockPg.paged" border stripe>
+              <el-table-column prop="id" label="ID" width="80"></el-table-column>
+              <el-table-column prop="orderNo" label="订单编号"></el-table-column>
+              <el-table-column label="商品名称">
+                <template #default="scope">{{ getProductName(scope.row.productId) }}</template>
+              </el-table-column>
+              <el-table-column prop="quantity" label="数量"></el-table-column>
+              <el-table-column prop="operator" label="操作人"></el-table-column>
+              <el-table-column prop="remark" label="备注"></el-table-column>
+              <el-table-column label="时间" width="160">
+                <template #default="scope">{{ formatDate(scope.row.createTime) }}</template>
+              </el-table-column>
+              <el-table-column label="操作" width="200">
+                <template #default="scope">
+                  <el-button v-if="!showInRecyclebin && isAdmin" size="small" type="danger" @click="deleteInStock(scope.row)">删除</el-button>
+                  <template v-if="showInRecyclebin">
+                    <el-button size="small" type="success" @click="restoreInStock(scope.row)">恢复</el-button>
+                    <el-button size="small" type="danger" @click="forceDeleteInStock(scope.row)">彻底删除</el-button>
+                  </template>
+                </template>
+              </el-table-column>
+            </el-table>
+            <el-pagination style="margin-top:12px;justify-content:flex-end" background layout="total, sizes, prev, pager, next" :total="inStockPg.total" v-model:current-page="inStockPg.pageNum" v-model:page-size="inStockPg.pageSize" :page-sizes="[5, 10, 20, 50]" @size-change="inStockPg.pageNum = 1"></el-pagination>
+          </div>
+
+          <!-- 出库管理 -->
+          <div v-if="activeMenu==='outStock'">
+            <div class="table-toolbar" style="display:flex;gap:10px;align-items:center">
+              <el-input v-model="outStockKeyword" placeholder="搜索单号 / 商品名" style="width:200px" clearable @input="outStockPg.pageNum = 1"></el-input>
+              <el-select v-model="outStockStatus" placeholder="全部状态" clearable style="width:120px" @change="outStockPg.pageNum = 1">
+                <el-option label="待审核" value="pending"></el-option>
+                <el-option label="已审核" value="approved"></el-option>
+                <el-option label="已驳回" value="rejected"></el-option>
+              </el-select>
+              <el-button type="primary" @click="openOutStockDialog()">新增出库</el-button>
+              <el-button :type="showOutRecyclebin ? '' : 'warning'" plain @click="toggleOutRecyclebin">
+                {{ showOutRecyclebin ? '返回出库列表' : '回收站' }}
+              </el-button>
+            </div>
+            <el-table :data="outStockPg.paged" border stripe>
+              <el-table-column prop="id" label="ID" width="80"></el-table-column>
+              <el-table-column prop="orderNo" label="订单编号"></el-table-column>
+              <el-table-column label="商品名称">
+                <template #default="scope">{{ getProductName(scope.row.productId) }}</template>
+              </el-table-column>
+              <el-table-column prop="quantity" label="数量"></el-table-column>
+              <el-table-column label="状态" width="100">
+                <template #default="scope">
+                  <el-tag :type="statusType(scope.row.status)">{{ statusText(scope.row.status) }}</el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column prop="operator" label="操作人"></el-table-column>
+              <el-table-column prop="remark" label="备注"></el-table-column>
+              <el-table-column label="时间" width="160">
+                <template #default="scope">{{ formatDate(scope.row.createTime) }}</template>
+              </el-table-column>
+              <el-table-column label="操作" width="240">
+                <template #default="scope">
+                  <template v-if="!showOutRecyclebin">
+                    <el-button v-if="isAdmin && scope.row.status==='pending'" size="small" type="success" @click="approveOutStock(scope.row)">审核通过</el-button>
+                    <el-button v-if="isAdmin && scope.row.status==='pending'" size="small" type="danger" @click="rejectOutStock(scope.row)">驳回</el-button>
+                    <el-button v-if="isAdmin" size="small" type="danger" @click="deleteOutStock(scope.row)">删除</el-button>
+                  </template>
+                  <template v-else>
+                    <el-button size="small" type="success" @click="restoreOutStock(scope.row)">恢复</el-button>
+                    <el-button size="small" type="danger" @click="forceDeleteOutStock(scope.row)">彻底删除</el-button>
+                  </template>
+                </template>
+              </el-table-column>
+            </el-table>
+            <el-pagination style="margin-top:12px;justify-content:flex-end" background layout="total, sizes, prev, pager, next" :total="outStockPg.total" v-model:current-page="outStockPg.pageNum" v-model:page-size="outStockPg.pageSize" :page-sizes="[5, 10, 20, 50]" @size-change="outStockPg.pageNum = 1"></el-pagination>
+          </div>
+
+          <!-- 库存查询 -->
+          <div v-if="activeMenu==='inventory'">
+            <div class="table-toolbar" style="display:flex;gap:10px;align-items:center">
+              <el-input
+                v-model="inventoryKeyword"
+                placeholder="按商品名称 / 分类搜索"
+                clearable
+                style="width:240px"
+              ><template #prefix><el-icon><Search></Search></el-icon></template></el-input>
+              <el-checkbox v-model="showLowStockOnly">仅显示库存预警（&lt; {{ statsOverview.threshold || 20 }}）</el-checkbox>
+              <el-button @click="loadProducts(); loadInventory();">刷新</el-button>
+            </div>
+            <el-table :data="inventoryPg.paged" border stripe :row-class-name="inventoryRowClass" @sort-change="inventoryPg.onSortChange">
+              <el-table-column prop="productId" label="商品ID" width="80" sortable="custom"></el-table-column>
+              <el-table-column prop="productName" label="商品名称" sortable="custom"></el-table-column>
+              <el-table-column prop="category" label="分类" width="110" sortable="custom"></el-table-column>
+              <el-table-column prop="warehouseName" label="所属仓库" width="110" sortable="custom"></el-table-column>
+              <el-table-column prop="unit" label="单位" width="70"></el-table-column>
+              <el-table-column prop="quantity" label="库存数量" width="120" sortable="custom">
+                <template #default="scope">
+                  <span :style="{color: scope.row.quantity < (statsOverview.threshold||20) ? '#f56c6c' : '#67c23a', fontWeight:'bold'}">
+                    {{ scope.row.quantity }}
+                  </span>
+                  <el-tag v-if="scope.row.quantity < (statsOverview.threshold||20)" type="danger" size="small" style="margin-left:5px">预警</el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column prop="price" label="单价(元)" width="100" sortable="custom">
+                <template #default="scope">{{ scope.row.price != null ? scope.row.price.toFixed(2) : '-' }}</template>
+              </el-table-column>
+              <el-table-column prop="value" label="库存价值(元)" width="120" sortable="custom">
+                <template #default="scope">{{ scope.row.value != null ? scope.row.value.toFixed(2) : '-' }}</template>
+              </el-table-column>
+              <el-table-column prop="updateTime" label="更新时间" width="160" sortable="custom">
+                <template #default="scope">{{ formatDate(scope.row.updateTime) }}</template>
+              </el-table-column>
+            </el-table>
+            <el-pagination style="margin-top:12px;justify-content:flex-end" background layout="total, sizes, prev, pager, next" :total="inventoryPg.total" v-model:current-page="inventoryPg.pageNum" v-model:page-size="inventoryPg.pageSize" :page-sizes="[5, 10, 20, 50]" @size-change="inventoryPg.pageNum = 1"></el-pagination>
+          </div>
+
+          <!-- 统计报表 -->
+          <div v-if="activeMenu==='statistics'">
+            <!-- 概览卡片 -->
+            <div class="stat-cards">
+              <div class="stat-card" style="--c:#409eff">
+                <div class="stat-label">商品种类</div>
+                <div class="stat-value">{{ statsOverview.productCount ?? '-' }}<span class="stat-unit">种</span></div>
+              </div>
+              <div class="stat-card" style="--c:#67c23a">
+                <div class="stat-label">库存总量</div>
+                <div class="stat-value">{{ statsOverview.totalQuantity ?? '-' }}<span class="stat-unit">件</span></div>
+              </div>
+              <div class="stat-card" style="--c:#e6a23c">
+                <div class="stat-label">库存总价值</div>
+                <div class="stat-value">{{ formatMoney(statsOverview.totalValue) }}<span class="stat-unit">元</span></div>
+              </div>
+              <div class="stat-card" style="--c:#13c2c2">
+                <div class="stat-label">今日入库</div>
+                <div class="stat-value">{{ statsOverview.todayIn ?? '-' }}<span class="stat-unit">件</span></div>
+              </div>
+              <div class="stat-card" style="--c:#722ed1">
+                <div class="stat-label">今日出库</div>
+                <div class="stat-value">{{ statsOverview.todayOut ?? '-' }}<span class="stat-unit">件</span></div>
+              </div>
+              <div class="stat-card" style="--c:#f56c6c">
+                <div class="stat-label">库存预警</div>
+                <div class="stat-value">{{ statsOverview.lowStockCount ?? '-' }}<span class="stat-unit">项</span></div>
+              </div>
+            </div>
+            <!-- 图表 -->
+            <div class="chart-row">
+              <div class="chart-box"><h4>各仓库库存数量分布</h4><div id="warehouseChart" class="chart-canvas"></div></div>
+              <div class="chart-box"><h4>商品分类库存价值占比</h4><div id="categoryChart" class="chart-canvas"></div></div>
+            </div>
+            <div class="chart-row">
+              <div class="chart-box"><h4>近 7 天出入库趋势</h4><div id="trendChart" class="chart-canvas"></div></div>
+            </div>
+            <!-- 库存预警列表 -->
+            <div class="chart-box">
+              <h4>库存预警明细（库存 &lt; {{ statsOverview.threshold || 20 }}）</h4>
+              <el-table :data="lowStockList" border stripe size="small">
+                <el-table-column prop="productId" label="商品ID" width="80"></el-table-column>
+                <el-table-column prop="productName" label="商品名称"></el-table-column>
+                <el-table-column prop="warehouseName" label="所属仓库" width="120"></el-table-column>
+                <el-table-column prop="unit" label="单位" width="70"></el-table-column>
+                <el-table-column label="当前库存" width="100">
+                  <template #default="scope"><span style="color:#f56c6c;font-weight:bold">{{ scope.row.quantity }}</span></template>
+                </el-table-column>
+                <el-table-column prop="price" label="单价(元)" width="100"></el-table-column>
+                <el-table-column label="更新时间" width="160">
+                  <template #default="scope">{{ formatDate(scope.row.updateTime) }}</template>
+                </el-table-column>
+              </el-table>
+            </div>
+            <!-- 库存明细分页查询 -->
+            <div class="chart-box" style="margin-top:15px">
+              <h4>库存明细分页查询</h4>
+              <div style="display:flex;gap:10px;margin-bottom:12px">
+                <el-input
+                  v-model="invPageKeyword"
+                  placeholder="按商品名称 / 分类搜索，回车查询"
+                  clearable
+                  style="width:260px"
+                  @keyup.enter="loadInventoryPage(1)"
+                  @clear="loadInventoryPage(1)"
+                ><template #prefix><el-icon><Search></Search></el-icon></template></el-input>
+                <el-button type="primary" @click="loadInventoryPage(1)">查询</el-button>
+              </div>
+              <el-table :data="invPageList" border stripe size="small" v-loading="invPageLoading">
+                <el-table-column prop="productId" label="商品ID" width="80"></el-table-column>
+                <el-table-column prop="productName" label="商品名称"></el-table-column>
+                <el-table-column prop="category" label="分类" width="110"></el-table-column>
+                <el-table-column prop="warehouseName" label="所属仓库" width="110">
+                  <template #default="scope">{{ scope.row.warehouseName || '-' }}</template>
+                </el-table-column>
+                <el-table-column prop="unit" label="单位" width="70"></el-table-column>
+                <el-table-column prop="quantity" label="库存数量" width="100">
+                  <template #default="scope">
+                    <span :style="{color: scope.row.quantity < (statsOverview.threshold||20) ? '#f56c6c' : '#303133', fontWeight:'bold'}">{{ scope.row.quantity }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="price" label="单价(元)" width="100"></el-table-column>
+                <el-table-column label="库存价值(元)" width="120">
+                  <template #default="scope">{{ Number(scope.row.totalValue).toFixed(2) }}</template>
+                </el-table-column>
+                <el-table-column label="更新时间" width="160">
+                  <template #default="scope">{{ formatDate(scope.row.updateTime) }}</template>
+                </el-table-column>
+              </el-table>
+              <el-pagination
+                style="margin-top:12px;justify-content:flex-end"
+                background
+                layout="total, sizes, prev, pager, next, jumper"
+                :total="invPageTotal"
+                v-model:current-page="invPageNum"
+                v-model:page-size="invPageSize"
+                :page-sizes="[5, 10, 20, 50]"
+                @current-change="loadInventoryPage()"
+                @size-change="loadInventoryPage(1)"
+              ></el-pagination>
+            </div>
+          </div>
+
+          <!-- 供应商管理 -->
+          <div v-if="activeMenu==='supplier'">
+            <div class="table-toolbar" style="display:flex;justify-content:space-between;align-items:center">
+              <el-input v-model="supplierKeyword" placeholder="搜索名称 / 联系人 / 电话" style="width:260px" clearable @input="supplierPg.pageNum = 1"></el-input>
+              <el-button v-if="isAdmin" type="primary" @click="openSupplierDialog()">新增供应商</el-button>
+            </div>
+            <el-table :data="supplierPg.paged" border stripe>
+              <el-table-column prop="id" label="ID" width="80"></el-table-column>
+              <el-table-column prop="name" label="名称"></el-table-column>
+              <el-table-column prop="contact" label="联系人"></el-table-column>
+              <el-table-column prop="phone" label="电话"></el-table-column>
+              <el-table-column prop="address" label="地址"></el-table-column>
+              <el-table-column prop="remark" label="备注"></el-table-column>
+              <el-table-column label="操作" width="180">
+                <template #default="scope">
+                  <el-button v-if="isAdmin" size="small" @click="openSupplierDialog(scope.row)">编辑</el-button>
+                  <el-button v-if="isAdmin" size="small" type="danger" @click="deleteSupplier(scope.row)">删除</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+            <el-pagination style="margin-top:12px;justify-content:flex-end" background layout="total, sizes, prev, pager, next" :total="supplierPg.total" v-model:current-page="supplierPg.pageNum" v-model:page-size="supplierPg.pageSize" :page-sizes="[5, 10, 20, 50]" @size-change="supplierPg.pageNum = 1"></el-pagination>
+          </div>
+        </el-main>
+      </el-container>
+    </el-container>
+
+    <!-- 用户对话框 -->
+    <el-dialog v-model="userDialogVisible" :title="userForm.id ? '编辑用户' : '新增用户'" width="500px">
+      <el-form :model="userForm" label-width="80px">
+        <el-form-item label="用户名"><el-input v-model="userForm.username"></el-input></el-form-item>
+        <el-form-item label="密码" v-if="!userForm.id"><el-input v-model="userForm.password" type="password"></el-input></el-form-item>
+        <el-form-item label="姓名"><el-input v-model="userForm.realName"></el-input></el-form-item>
+        <el-form-item label="角色"><el-input v-model="userForm.role"></el-input></el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="userDialogVisible=false">取消</el-button>
+        <el-button type="primary" @click="saveUser">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 商品对话框 -->
+    <el-dialog v-model="productDialogVisible" :title="productForm.id ? '编辑商品' : '新增商品'" width="500px">
+      <el-form :model="productForm" label-width="80px">
+        <el-form-item label="商品名称"><el-input v-model="productForm.name"></el-input></el-form-item>
+        <el-form-item label="商品编码"><el-input v-model="productForm.code" placeholder="留空自动生成，如 SM-001"></el-input></el-form-item>
+        <el-form-item label="分类"><el-input v-model="productForm.category"></el-input></el-form-item>
+        <el-form-item label="单价"><el-input v-model.number="productForm.price" type="number"></el-input></el-form-item>
+        <el-form-item label="单位"><el-input v-model="productForm.unit"></el-input></el-form-item>
+        <el-form-item label="图片URL"><el-input v-model="productForm.image" placeholder="粘贴图片链接"></el-input></el-form-item>
+        <el-form-item label="所属仓库">
+          <el-select v-model="productForm.warehouseId" placeholder="请选择仓库" clearable style="width:100%">
+            <el-option v-for="w in warehouseList" :key="w.id" :label="w.name + '（' + (w.type || '') + '）'" :value="w.id"></el-option>
+          </el-select>
+        </el-form-item>
+        <el-form-item label="供应商">
+          <el-select v-model="productSupplierIds" multiple placeholder="选择供应商" style="width:100%">
+            <el-option v-for="s in supplierList" :key="s.id" :label="s.name" :value="s.id"></el-option>
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="productDialogVisible=false">取消</el-button>
+        <el-button type="primary" @click="saveProduct">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 入库对话框 -->
+    <el-dialog v-model="inStockDialogVisible" title="新增入库" width="500px">
+      <el-form :model="inStockForm" label-width="80px">
+        <el-form-item label="商品">
+          <el-select v-model="inStockForm.productId" placeholder="请选择商品" style="width:100%">
+            <el-option v-for="p in productList" :key="p.id" :label="p.name" :value="p.id"></el-option>
+          </el-select>
+        </el-form-item>
+        <el-form-item label="数量"><el-input v-model.number="inStockForm.quantity" type="number"></el-input></el-form-item>
+        <el-form-item label="操作人"><el-input v-model="inStockForm.operator"></el-input></el-form-item>
+        <el-form-item label="备注"><el-input v-model="inStockForm.remark" type="textarea"></el-input></el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="inStockDialogVisible=false">取消</el-button>
+        <el-button type="primary" @click="saveInStock">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 出库对话框 -->
+    <el-dialog v-model="outStockDialogVisible" title="新增出库" width="500px">
+      <el-form :model="outStockForm" label-width="80px">
+        <el-form-item label="商品">
+          <el-select v-model="outStockForm.productId" placeholder="请选择商品" style="width:100%" @change="handleOutProductChange">
+            <el-option v-for="p in productList" :key="p.id" :label="p.name" :value="p.id"></el-option>
+          </el-select>
+        </el-form-item>
+        <el-form-item label="当前库存" v-if="outStockForm.productId">
+          <span>当前库存：<b style="color:#67C23A">{{ getCurrentStock(outStockForm.productId) }}</b> 件，最多可出 <b style="color:#E6A23C">{{ getCurrentStock(outStockForm.productId) }}</b> 件</span>
+        </el-form-item>
+        <el-form-item label="数量">
+          <el-input-number v-model="outStockForm.quantity" :min="1" :max="getCurrentStock(outStockForm.productId) || 9999" :step="1" style="width:100%"></el-input-number>
+        </el-form-item>
+        <el-form-item label="操作人"><el-input v-model="outStockForm.operator"></el-input></el-form-item>
+        <el-form-item label="备注"><el-input v-model="outStockForm.remark" type="textarea"></el-input></el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="outStockDialogVisible=false">取消</el-button>
+        <el-button type="primary" @click="saveOutStock">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 供应商对话框 -->
+    <el-dialog v-model="supplierDialogVisible" :title="supplierForm.id ? '编辑供应商' : '新增供应商'" width="500px">
+      <el-form :model="supplierForm" label-width="80px">
+        <el-form-item label="名称"><el-input v-model="supplierForm.name"></el-input></el-form-item>
+        <el-form-item label="联系人"><el-input v-model="supplierForm.contact"></el-input></el-form-item>
+        <el-form-item label="电话"><el-input v-model="supplierForm.phone"></el-input></el-form-item>
+        <el-form-item label="地址"><el-input v-model="supplierForm.address"></el-input></el-form-item>
+        <el-form-item label="备注"><el-input v-model="supplierForm.remark" type="textarea"></el-input></el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="supplierDialogVisible=false">取消</el-button>
+        <el-button type="primary" @click="saveSupplier">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 仓库对话框 -->
+    <el-dialog v-model="warehouseDialogVisible" :title="warehouseForm.id ? '编辑仓库' : '新增仓库'" width="500px">
+      <el-form :model="warehouseForm" label-width="80px">
+        <el-form-item label="仓库名称"><el-input v-model="warehouseForm.name" placeholder="如：A仓"></el-input></el-form-item>
+        <el-form-item label="仓库类型"><el-input v-model="warehouseForm.type" placeholder="如：数码产品仓、办公用品仓、食品仓"></el-input></el-form-item>
+        <el-form-item label="仓库地址"><el-input v-model="warehouseForm.address"></el-input></el-form-item>
+        <el-form-item label="备注"><el-input v-model="warehouseForm.remark" type="textarea"></el-input></el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="warehouseDialogVisible=false">取消</el-button>
+        <el-button type="primary" @click="saveWarehouse">保存</el-button>
+      </template>
+    </el-dialog>
+  </div>
+
+  <script>
+    const { createApp, reactive, ref, computed } = Vue;
+
+    // axios 实例，baseURL 相对路径 /api
+    const api = axios.create({ baseURL: '/api' });
+    // 响应拦截器：统一判断 code !== 200 弹出后端 msg
+    api.interceptors.response.use(
+      (res) => {
+        const data = res.data;
+        if (data.code !== 200) {
+          ElementPlus.ElMessage.error(data.msg || '操作失败');
+          return Promise.reject(data);
+        }
+        return data;
+      },
+      (err) => {
+        ElementPlus.ElMessage.error('网络请求失败，请确认后端服务已启动');
+        return Promise.reject(err);
+      }
+    );
+
+    const app = createApp({
+      setup() {
+        // 登录状态
+        const loginForm = reactive({ username: 'admin', password: '123456' });
+        const loginLoading = ref(false);
+        const currentUser = ref(JSON.parse(sessionStorage.getItem('warehouse_user') || 'null'));
+        const isAdmin = computed(() => currentUser.value && currentUser.value.role === 'admin');
+
+        // 当前菜单
+        const activeMenu = ref('user');
+
+        // 列表数据
+        const userList = ref([]);
+        const productList = ref([]);
+        const inStockList = ref([]);
+        const outStockList = ref([]);
+        const inventoryList = ref([]);
+        const supplierList = ref([]);
+        // 各模块筛选条件
+        const userKeyword = ref('');
+        const productCategory = ref('');
+        const inStockKeyword = ref('');
+        const outStockKeyword = ref('');
+        const outStockStatus = ref('');
+        const supplierKeyword = ref('');
+        // 库存查询筛选
+        const inventoryKeyword = ref('');
+        const showLowStockOnly = ref(false);
+        // 统计报表
+        const statsOverview = ref({});
+        const lowStockList = ref([]);
+        let chartInstances = {};
+        // 库存明细分页查询
+        const invPageList = ref([]);
+        const invPageTotal = ref(0);
+        const invPageNum = ref(1);
+        const invPageSize = ref(10);
+        const invPageKeyword = ref('');
+        const invPageLoading = ref(false);
+        // ---------- 通用前端分页工厂（各模块表格共用） ----------
+        // source 为 ref 或 computed，返回 reactive 分页状态（模板中自动解包）
+        // 内置可选"全局排序"能力：排序在 slice 之前执行，保证跨页一致。
+        // 模板用法：
+        //   <el-table :data="pg.paged" @sort-change="pg.onSortChange">
+        //   <el-table-column prop="price" sortable="custom" />
+        const usePagination = (source) => {
+          // 先声明排序 computed，再组装 state（避免 total 里引用不到 sortedSource）
+          const sortBy = ref('');
+          const sortOrder = ref('');
+          const sortedSource = computed(() => {
+            const list = source.value || [];
+            if (!sortBy.value || !sortOrder.value) return list;
+            const dir = sortOrder.value === 'ascending' ? 1 : -1;
+            const f = sortBy.value;
+            return [...list].sort((a, b) => {
+              const av = (a[f] == null ? '' : a[f]);
+              const bv = (b[f] == null ? '' : b[f]);
+              if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * dir;
+              const as = String(av).toLowerCase();
+              const bs = String(bv).toLowerCase();
+              if (as < bs) return -1 * dir;
+              if (as > bs) return 1 * dir;
+              return 0;
+            });
+          });
+          const state = reactive({
+            pageNum: 1,
+            pageSize: 10,
+            sortBy,
+            sortOrder,
+            total: computed(() => sortedSource.value.length),
+            sortedSource,
+            paged: computed(() => {
+              const start = (state.pageNum - 1) * state.pageSize;
+              return sortedSource.value.slice(start, start + state.pageSize);
+            }),
+            // el-table 的 @sort-change 回调
+            onSortChange({ prop, order }) {
+              sortBy.value = prop || '';
+              sortOrder.value = order || '';
+            },
+          });
+          return state;
+        };
+        const warehouseList = ref([]);
+        const productKeyword = ref('');
+        // 回收站（已删除的入库/出库记录）
+        const recyclebinInStockList = ref([]);
+        const recyclebinOutStockList = ref([]);
+        // 回收站视图开关：false=正常列表，true=回收站
+        const showInRecyclebin = ref(false);
+        const showOutRecyclebin = ref(false);
+
+        // 对话框与表单
+        const userDialogVisible = ref(false);
+        const userForm = reactive({ id: null, username: '', password: '', realName: '', role: '' });
+        const productDialogVisible = ref(false);
+        const productForm = reactive({ id: null, name: '', code: '', category: '', price: null, unit: '', image: '', warehouseId: null });
+        const inStockDialogVisible = ref(false);
+        const inStockForm = reactive({ productId: null, quantity: null, operator: '', remark: '' });
+        const outStockDialogVisible = ref(false);
+        const outStockForm = reactive({ productId: null, quantity: null, operator: '', remark: '' });
+        const supplierDialogVisible = ref(false);
+        const supplierForm = reactive({ id: null, name: '', contact: '', phone: '', address: '', remark: '' });
+        const warehouseDialogVisible = ref(false);
+        const warehouseForm = reactive({ id: null, name: '', type: '', address: '', remark: '' });
+        const productSupplierIds = ref([]);
+
+        // 商品名称关键字前端过滤
+        const filteredProductList = computed(() => {
+          const kw = (productKeyword.value || '').trim().toLowerCase();
+          return productList.value.filter((p) => {
+            if (productCategory.value && p.category !== productCategory.value) return false;
+            if (!kw) return true;
+            return (p.name || '').toLowerCase().includes(kw) || (p.code || '').toLowerCase().includes(kw);
+          });
+        });
+        // 商品分类下拉选项（自动去重）
+        const productCategories = computed(() => [...new Set(productList.value.map((p) => p.category).filter(Boolean))]);
+        // 用户筛选（用户名/姓名）
+        const filteredUserList = computed(() => {
+          const kw = userKeyword.value.trim().toLowerCase();
+          if (!kw) return userList.value;
+          return userList.value.filter((u) => (u.username || '').toLowerCase().includes(kw) || (u.realName || '').toLowerCase().includes(kw));
+        });
+        // 入库筛选（单号/商品名，回收站视图同样生效）
+        const filteredInStockSource = computed(() => {
+          const src = showInRecyclebin.value ? recyclebinInStockList.value : inStockList.value;
+          const kw = inStockKeyword.value.trim().toLowerCase();
+          if (!kw) return src;
+          return src.filter((r) => (r.orderNo || '').toLowerCase().includes(kw) || getProductName(r.productId).toLowerCase().includes(kw));
+        });
+        // 出库筛选（单号/商品名 + 状态）
+        const filteredOutStockSource = computed(() => {
+          const src = showOutRecyclebin.value ? recyclebinOutStockList.value : outStockList.value;
+          const kw = outStockKeyword.value.trim().toLowerCase();
+          return src.filter((r) => {
+            if (outStockStatus.value && r.status !== outStockStatus.value) return false;
+            if (!kw) return true;
+            return (r.orderNo || '').toLowerCase().includes(kw) || getProductName(r.productId).toLowerCase().includes(kw);
+          });
+        });
+        // 供应商筛选（名称/联系人/电话）
+        const filteredSupplierList = computed(() => {
+          const kw = supplierKeyword.value.trim().toLowerCase();
+          if (!kw) return supplierList.value;
+          return supplierList.value.filter((s) => (s.name || '').toLowerCase().includes(kw) || (s.contact || '').toLowerCase().includes(kw) || (s.phone || '').toLowerCase().includes(kw));
+        });
+
+        // 日期格式化过滤器 YYYY-MM-DD HH:mm
+        const formatDate = (d) => {
+          if (!d) return '';
+          const date = new Date(d);
+          if (isNaN(date.getTime())) return '';
+          const pad = (n) => String(n).padStart(2, '0');
+          return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+        };
+        // 根据 productId 映射商品名
+        const getProductName = (id) => {
+          const p = productList.value.find((x) => x.id === id);
+          return p ? p.name : '-';
+        };
+        // 根据商品ID获取当前库存数量
+        const getCurrentStock = (id) => {
+          const inv = inventoryList.value.find((x) => x.productId === id);
+          return inv ? inv.quantity : 0;
+        };
+        // 出库单状态文案与标签类型
+        const statusText = (s) => {
+          if (s === 'approved') return '已审核';
+          if (s === 'rejected') return '已驳回';
+          return '待审核';
+        };
+        const statusType = (s) => {
+          if (s === 'approved') return 'success';
+          if (s === 'rejected') return 'danger';
+          return 'warning';
+        };
+
+        // 登录
+        const handleLogin = async () => {
+          loginLoading.value = true;
+          try {
+            const res = await api.post('/login', loginForm);
+            currentUser.value = res.data;
+            sessionStorage.setItem('warehouse_user', JSON.stringify(res.data));
+            ElementPlus.ElMessage.success('登录成功');
+            loadUsers();
+          } catch (e) {
+            // 拦截器已提示
+          } finally {
+            loginLoading.value = false;
+          }
+        };
+
+        const handleLogout = () => {
+          sessionStorage.removeItem('warehouse_user');
+          currentUser.value = null;
+        };
+
+        // 菜单切换时按需加载数据
+        const handleMenuSelect = (index) => {
+          activeMenu.value = index;
+          if (index === 'user') loadUsers();
+          else if (index === 'product') { loadProducts(); loadWarehouses(); }
+          else if (index === 'warehouse') loadWarehouses();
+          else if (index === 'inStock') { loadProducts(); loadInStock(); }
+          else if (index === 'outStock') { loadProducts(); loadOutStock(); loadInventory(); }
+          else if (index === 'inventory') { loadProducts(); loadInventory(); loadStatsOverview(); }
+          else if (index === 'statistics') loadStatistics();
+          else if (index === 'supplier') loadSuppliers();
+        };
+
+        // ---------- 库存查询辅助 ----------
+        // 根据 productId 获取商品完整信息（分类/仓库/单价）
+        const productOf = (id) => productList.value.find((x) => x.id === id);
+        // 过滤后的库存列表（搜索 + 仅预警）
+        const filteredInventoryList = computed(() => {
+          const kw = inventoryKeyword.value.trim().toLowerCase();
+          const threshold = statsOverview.value.threshold || 20;
+          return inventoryList.value.filter((it) => {
+            if (showLowStockOnly.value && it.quantity >= threshold) return false;
+            if (!kw) return true;
+            const p = productOf(it.productId);
+            const name = (it.productName || '').toLowerCase();
+            const cat = (p && p.category ? p.category : '').toLowerCase();
+            return name.includes(kw) || cat.includes(kw);
+          });
+        });
+        // 富化后的库存列表：把分类/仓库/单价/价值预先算成字段，便于跨页全局排序
+        const enrichedInventoryList = computed(() => filteredInventoryList.value.map((it) => {
+          const p = productOf(it.productId);
+          const price = p ? p.price : null;
+          return {
+            ...it,
+            productName: it.productName || (p ? p.name : ''),
+            unit: it.unit || (p ? p.unit : ''),
+            category: p ? p.category : '',
+            warehouseName: p ? p.warehouseName : '',
+            price,
+            value: (price != null ? Number(((it.quantity || 0) * price).toFixed(2)) : null),
+          };
+        }));
+        // 预警行高亮
+        const inventoryRowClass = ({ row }) => (row.quantity < (statsOverview.value.threshold || 20) ? 'low-stock-row' : '');
+
+        // ---------- 统计报表 ----------
+        const formatMoney = (v) => (v == null ? '-' : Number(v).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+        const loadStatsOverview = async () => {
+          const res = await api.get('/statistics/overview');
+          statsOverview.value = res.data || {};
+        };
+        // 渲染或复用 ECharts 实例
+        const renderChart = (domId, option) => {
+          const dom = document.getElementById(domId);
+          if (!dom || typeof echarts === 'undefined') return;
+          if (chartInstances[domId]) chartInstances[domId].dispose();
+          chartInstances[domId] = echarts.init(dom);
+          chartInstances[domId].setOption(option);
+        };
+        // 库存明细分页加载（toFirst=1 时重置到第一页）
+        const loadInventoryPage = async (toFirst) => {
+          if (toFirst) invPageNum.value = 1;
+          invPageLoading.value = true;
+          try {
+            const res = await api.get('/statistics/inventoryPage', {
+              params: { pageNum: invPageNum.value, pageSize: invPageSize.value, keyword: invPageKeyword.value },
+            });
+            invPageList.value = res.data.list || [];
+            invPageTotal.value = res.data.total || 0;
+          } finally {
+            invPageLoading.value = false;
+          }
+        };
+        const loadStatistics = async () => {
+          await loadStatsOverview();
+          loadInventoryPage();
+          const [whRes, catRes, trendRes, lowRes] = await Promise.all([
+            api.get('/statistics/stockByWarehouse'),
+            api.get('/statistics/stockByCategory'),
+            api.get('/statistics/inOutTrend'),
+            api.get('/statistics/lowStock'),
+          ]);
+          lowStockList.value = lowRes.data || [];
+          // 等 DOM 渲染完成后再初始化图表
+          Vue.nextTick(() => {
+            const wh = whRes.data || [];
+            renderChart('warehouseChart', {
+              tooltip: { trigger: 'axis' },
+              grid: { left: 60, right: 30, top: 40, bottom: 40 },
+              legend: { data: ['库存数量', '库存价值(元)'] },
+              xAxis: { type: 'category', data: wh.map((x) => x.name) },
+              yAxis: [{ type: 'value', name: '数量' }, { type: 'value', name: '金额(元)' }],
+              series: [
+                { name: '库存数量', type: 'bar', data: wh.map((x) => x.quantity), itemStyle: { color: '#409eff' }, barWidth: 30 },
+                { name: '库存价值(元)', type: 'line', yAxisIndex: 1, data: wh.map((x) => x.value), itemStyle: { color: '#e6a23c' }, smooth: true },
+              ],
+            });
+            const cat = catRes.data || [];
+            renderChart('categoryChart', {
+              tooltip: { trigger: 'item', formatter: '{b}<br/>价值: ¥{c} ({d}%)' },
+              legend: { bottom: 0 },
+              series: [{
+                type: 'pie', radius: ['35%', '65%'], center: ['50%', '45%'],
+                data: cat.map((x) => ({ name: x.name, value: x.value })),
+                label: { formatter: '{b}\n¥{c}' },
+              }],
+            });
+            const trend = trendRes.data || { days: [], inData: [], outData: [] };
+            renderChart('trendChart', {
+              tooltip: { trigger: 'axis' },
+              legend: { data: ['入库量', '出库量'] },
+              grid: { left: 50, right: 30, top: 40, bottom: 40 },
+              xAxis: { type: 'category', data: trend.days, boundaryGap: false },
+              yAxis: { type: 'value', name: '数量' },
+              series: [
+                { name: '入库量', type: 'line', data: trend.inData, smooth: true, areaStyle: { opacity: 0.15 }, itemStyle: { color: '#67c23a' } },
+                { name: '出库量', type: 'line', data: trend.outData, smooth: true, areaStyle: { opacity: 0.15 }, itemStyle: { color: '#f56c6c' } },
+              ],
+            });
+          });
+        };
+
+        // 数据加载
+        const loadUsers = async () => {
+          const res = await api.get('/user/list');
+          userList.value = res.data || [];
+        };
+        const loadProducts = async () => {
+          const res = await api.get('/product/list');
+          productList.value = res.data || [];
+        };
+        const loadInStock = async () => {
+          const res = await api.get('/inStock/list');
+          inStockList.value = res.data || [];
+        };
+        const loadOutStock = async () => {
+          const res = await api.get('/outStock/list');
+          outStockList.value = res.data || [];
+        };
+        const loadInventory = async () => {
+          const res = await api.get('/inventory/list');
+          inventoryList.value = res.data || [];
+        };
+        const loadSuppliers = async () => {
+          const res = await api.get('/supplier/list');
+          supplierList.value = res.data || [];
+        };
+        const loadWarehouses = async () => {
+          const res = await api.get('/warehouse/list');
+          warehouseList.value = res.data || [];
+        };
+        // 加载回收站（已删除记录）
+        const loadInRecyclebin = async () => {
+          const res = await api.get('/inStock/recyclebin');
+          recyclebinInStockList.value = res.data || [];
+        };
+        const loadOutRecyclebin = async () => {
+          const res = await api.get('/outStock/recyclebin');
+          recyclebinOutStockList.value = res.data || [];
+        };
+        // 切换入库回收站视图
+        const toggleInRecyclebin = () => {
+          showInRecyclebin.value = !showInRecyclebin.value;
+          if (showInRecyclebin.value) loadInRecyclebin();
+        };
+        // 切换出库回收站视图
+        const toggleOutRecyclebin = () => {
+          showOutRecyclebin.value = !showOutRecyclebin.value;
+          if (showOutRecyclebin.value) loadOutRecyclebin();
+        };
+
+        // 用户 CRUD
+        const openUserDialog = (row) => {
+          if (row) Object.assign(userForm, row);
+          else Object.assign(userForm, { id: null, username: '', password: '', realName: '', role: '' });
+          userDialogVisible.value = true;
+        };
+        const saveUser = async () => {
+          if (userForm.id) {
+            await api.put('/user', userForm);
+            ElementPlus.ElMessage.success('更新成功');
+          } else {
+            await api.post('/user', userForm);
+            ElementPlus.ElMessage.success('新增成功');
+          }
+          userDialogVisible.value = false;
+          loadUsers();
+        };
+        const deleteUser = (row) => {
+          ElementPlus.ElMessageBox.confirm('确认删除该用户？', '提示', { type: 'warning' })
+            .then(async () => {
+              await api.delete(`/user/${row.id}`);
+              ElementPlus.ElMessage.success('删除成功');
+              loadUsers();
+            })
+            .catch(() => {});
+        };
+
+        // 商品 CRUD
+        const openProductDialog = async (row) => {
+          Object.assign(productForm, { id: null, name: '', code: '', category: '', price: null, unit: '', image: '', warehouseId: null });
+          if (row) Object.assign(productForm, row);
+          productDialogVisible.value = true;
+          await loadWarehouses();
+          if (row && row.id) {
+            await loadSuppliers();
+            const res = await api.get(`/product/${row.id}/suppliers`);
+            productSupplierIds.value = (res.data || []).map((s) => s.id);
+          } else {
+            productSupplierIds.value = [];
+          }
+        };
+        const saveProduct = async () => {
+          if (productForm.id) {
+            await api.put('/product', productForm);
+            ElementPlus.ElMessage.success('更新成功');
+            await api.put(`/product/${productForm.id}/suppliers`, { supplierIds: productSupplierIds.value });
+          } else {
+            await api.post('/product', productForm);
+            ElementPlus.ElMessage.success('新增成功');
+          }
+          productDialogVisible.value = false;
+          loadProducts();
+        };
+        const deleteProduct = (row) => {
+          ElementPlus.ElMessageBox.confirm('确认删除该商品？', '提示', { type: 'warning' })
+            .then(async () => {
+              await api.delete(`/product/${row.id}`);
+              ElementPlus.ElMessage.success('删除成功');
+              loadProducts();
+            })
+            .catch(() => {});
+        };
+
+        // 入库
+        const openInStockDialog = () => {
+          Object.assign(inStockForm, { productId: null, quantity: null, operator: currentUser.value ? currentUser.value.username : '', remark: '' });
+          inStockDialogVisible.value = true;
+        };
+        const saveInStock = async () => {
+          await api.post('/inStock', Object.assign({}, inStockForm, { role: currentUser.value ? currentUser.value.role : '' }));
+          ElementPlus.ElMessage.success('入库成功');
+          inStockDialogVisible.value = false;
+          loadInStock();
+        };
+        // 删除入库记录（仅管理员，删除时把入库数量从库存减回）
+        const deleteInStock = (row) => {
+          ElementPlus.ElMessageBox.confirm('确认删除该入库记录？删除后对应数量将从库存中减回', '提示', { type: 'warning' })
+            .then(async () => {
+              await api.delete(`/inStock/${row.id}`, { data: { role: currentUser.value ? currentUser.value.role : '' } });
+              ElementPlus.ElMessage.success('删除成功');
+              loadInStock();
+              loadInventory();
+            })
+            .catch(() => {});
+        };
+
+        // 出库（库存不足等失败由拦截器统一弹出后端 msg）
+        const openOutStockDialog = () => {
+          Object.assign(outStockForm, { productId: null, quantity: null, operator: currentUser.value ? currentUser.value.username : '', remark: '' });
+          outStockDialogVisible.value = true;
+        };
+        // 切换商品时清空数量，避免沿用上一个商品的数量
+        const handleOutProductChange = () => {
+          outStockForm.quantity = null;
+        };
+        const saveOutStock = async () => {
+          // 前端校验，避免等后端报错
+          if (!outStockForm.productId) {
+            ElementPlus.ElMessage.warning('请选择商品');
+            return;
+          }
+          if (outStockForm.quantity === null || outStockForm.quantity === undefined || outStockForm.quantity <= 0) {
+            ElementPlus.ElMessage.warning('请输入出库数量');
+            return;
+          }
+          if (outStockForm.quantity > getCurrentStock(outStockForm.productId)) {
+            ElementPlus.ElMessage.warning('出库数量不能超过当前库存');
+            return;
+          }
+          await api.post('/outStock', Object.assign({}, outStockForm, { role: currentUser.value ? currentUser.value.role : '' }));
+          // 普通用户提交的单进待审核，不扣库存；admin 提交直接出库
+          if (isAdmin.value) {
+            ElementPlus.ElMessage.success('出库成功');
+          } else {
+            ElementPlus.ElMessage.success('提交成功，等待管理员审核');
+          }
+          outStockDialogVisible.value = false;
+          loadOutStock();
+        };
+        // 审核通过：扣减库存
+        const approveOutStock = (row) => {
+          ElementPlus.ElMessageBox.confirm('确认审核通过该出库单？通过后将扣减库存', '提示', { type: 'warning' })
+            .then(async () => {
+              await api.put(`/outStock/approve/${row.id}`, { role: currentUser.value ? currentUser.value.role : '' });
+              ElementPlus.ElMessage.success('已审核通过');
+              loadOutStock();
+              loadInventory();
+            })
+            .catch(() => {});
+        };
+        // 驳回
+        const rejectOutStock = (row) => {
+          ElementPlus.ElMessageBox.confirm('确认驳回该出库单？', '提示', { type: 'warning' })
+            .then(async () => {
+              await api.put(`/outStock/reject/${row.id}`, { role: currentUser.value ? currentUser.value.role : '' });
+              ElementPlus.ElMessage.success('已驳回');
+              loadOutStock();
+            })
+            .catch(() => {});
+        };
+        // 删除出库记录（仅管理员；已审核单据删除时把数量加回库存）
+        const deleteOutStock = (row) => {
+          ElementPlus.ElMessageBox.confirm('确认删除该出库记录？', '提示', { type: 'warning' })
+            .then(async () => {
+              await api.delete(`/outStock/${row.id}`, { data: { role: currentUser.value ? currentUser.value.role : '' } });
+              ElementPlus.ElMessage.success('删除成功');
+              loadOutStock();
+              loadInventory();
+            })
+            .catch(() => {});
+        };
+
+        // 恢复入库单（回收站还原）
+        const restoreInStock = (row) => {
+          ElementPlus.ElMessageBox.confirm('确认恢复该入库记录？', '提示', { type: 'info' })
+            .then(async () => {
+              await api.put(`/inStock/restore/${row.id}`);
+              ElementPlus.ElMessage.success('已恢复');
+              loadInStock();
+              loadInRecyclebin();
+            })
+            .catch(() => {});
+        };
+        // 彻底删除入库单（从回收站永久清除，不可恢复）
+        const forceDeleteInStock = (row) => {
+          ElementPlus.ElMessageBox.confirm('彻底删除后不可恢复，确认删除该入库记录？', '警告', { type: 'warning' })
+            .then(async () => {
+              await api.delete(`/inStock/${row.id}`, { data: { role: currentUser.value ? currentUser.value.role : '' } });
+              ElementPlus.ElMessage.success('已彻底删除');
+              loadInRecyclebin();
+              loadInStock();
+            })
+            .catch(() => {});
+        };
+        // 恢复出库单（回收站还原）
+        const restoreOutStock = (row) => {
+          ElementPlus.ElMessageBox.confirm('确认恢复该出库记录？', '提示', { type: 'info' })
+            .then(async () => {
+              await api.put(`/outStock/restore/${row.id}`);
+              ElementPlus.ElMessage.success('已恢复');
+              loadOutStock();
+              loadOutRecyclebin();
+            })
+            .catch(() => {});
+        };
+        // 彻底删除出库单（从回收站永久清除，不可恢复）
+        const forceDeleteOutStock = (row) => {
+          ElementPlus.ElMessageBox.confirm('彻底删除后不可恢复，确认删除该出库记录？', '警告', { type: 'warning' })
+            .then(async () => {
+              await api.delete(`/outStock/${row.id}`, { data: { role: currentUser.value ? currentUser.value.role : '' } });
+              ElementPlus.ElMessage.success('已彻底删除');
+              loadOutRecyclebin();
+              loadOutStock();
+            })
+            .catch(() => {});
+        };
+
+        // 供应商 CRUD
+        const openSupplierDialog = (row) => {
+          if (row) Object.assign(supplierForm, row);
+          else Object.assign(supplierForm, { id: null, name: '', contact: '', phone: '', address: '', remark: '' });
+          supplierDialogVisible.value = true;
+        };
+        const saveSupplier = async () => {
+          if (supplierForm.id) {
+            await api.put('/supplier', supplierForm);
+            ElementPlus.ElMessage.success('更新成功');
+          } else {
+            await api.post('/supplier', supplierForm);
+            ElementPlus.ElMessage.success('新增成功');
+          }
+          supplierDialogVisible.value = false;
+          loadSuppliers();
+        };
+        const deleteSupplier = (row) => {
+          ElementPlus.ElMessageBox.confirm('确认删除该供应商？', '提示', { type: 'warning' })
+            .then(async () => {
+              await api.delete(`/supplier/${row.id}`);
+              ElementPlus.ElMessage.success('删除成功');
+              loadSuppliers();
+            })
+            .catch(() => {});
+        };
+
+        // 仓库 CRUD
+        const openWarehouseDialog = (row) => {
+          if (row) Object.assign(warehouseForm, row);
+          else Object.assign(warehouseForm, { id: null, name: '', type: '', address: '', remark: '' });
+          warehouseDialogVisible.value = true;
+        };
+        const saveWarehouse = async () => {
+          if (!warehouseForm.name) {
+            ElementPlus.ElMessage.warning('请填写仓库名称');
+            return;
+          }
+          if (warehouseForm.id) {
+            await api.put('/warehouse', warehouseForm);
+            ElementPlus.ElMessage.success('更新成功');
+          } else {
+            await api.post('/warehouse', warehouseForm);
+            ElementPlus.ElMessage.success('新增成功');
+          }
+          warehouseDialogVisible.value = false;
+          loadWarehouses();
+        };
+        const deleteWarehouse = (row) => {
+          ElementPlus.ElMessageBox.confirm('确认删除该仓库？', '提示', { type: 'warning' })
+            .then(async () => {
+              await api.delete(`/warehouse/${row.id}`);
+              ElementPlus.ElMessage.success('删除成功');
+              loadWarehouses();
+            })
+            .catch(() => {});
+        };
+
+        // 已登录状态下首次进入加载默认菜单数据
+        if (currentUser.value) {
+          loadUsers();
+        }
+
+        // ---------- 各模块分页实例（数据源均为筛选后的 computed） ----------
+        const userPg = usePagination(filteredUserList);
+        const productPg = usePagination(filteredProductList);
+        const warehousePg = usePagination(warehouseList);
+        const inStockPg = usePagination(filteredInStockSource);
+        const outStockPg = usePagination(filteredOutStockSource);
+        const inventoryPg = usePagination(enrichedInventoryList);
+        const supplierPg = usePagination(filteredSupplierList);
+
+        return {
+          loginForm, loginLoading, currentUser, isAdmin, activeMenu,
+          userList, productList, inStockList, outStockList, inventoryList, supplierList,
+          warehouseList, productKeyword, filteredProductList,
+          inventoryKeyword, showLowStockOnly, filteredInventoryList, enrichedInventoryList, inventoryRowClass, productOf,
+          statsOverview, lowStockList, formatMoney, loadStatistics, loadStatsOverview,
+          invPageList, invPageTotal, invPageNum, invPageSize, invPageKeyword, invPageLoading, loadInventoryPage,
+          userPg, productPg, warehousePg, inStockPg, outStockPg, inventoryPg, supplierPg,
+          userKeyword, productCategory, productCategories, inStockKeyword, outStockKeyword, outStockStatus, supplierKeyword,
+          userDialogVisible, userForm, productDialogVisible, productForm,
+          inStockDialogVisible, inStockForm, outStockDialogVisible, outStockForm,
+          supplierDialogVisible, supplierForm, productSupplierIds,
+          warehouseDialogVisible, warehouseForm,
+          recyclebinInStockList, recyclebinOutStockList, showInRecyclebin, showOutRecyclebin,
+          formatDate, getProductName, getCurrentStock, statusText, statusType,
+          handleLogin, handleLogout, handleMenuSelect,
+          openUserDialog, saveUser, deleteUser,
+          openProductDialog, saveProduct, deleteProduct,
+          openInStockDialog, saveInStock, deleteInStock,
+          openOutStockDialog, saveOutStock, handleOutProductChange, approveOutStock, rejectOutStock, deleteOutStock,
+          toggleInRecyclebin, toggleOutRecyclebin,
+          restoreInStock, forceDeleteInStock, restoreOutStock, forceDeleteOutStock,
+          loadSuppliers, openSupplierDialog, saveSupplier, deleteSupplier,
+          loadWarehouses, openWarehouseDialog, saveWarehouse, deleteWarehouse,
+        };
+      }
+    });
+
+    // 注册 Element Plus 中文语言包
+    app.use(ElementPlus, { locale: ElementPlusLocaleZhCn });
+    // 注册所有图标（同时注册小写别名，兼容 in-DOM 模板被 HTML 解析器小写化的情况）
+    for (const [key, component] of Object.entries(ElementPlusIconsVue)) {
+      app.component(key, component);
+      app.component(key.toLowerCase(), component);
+    }
+    app.mount('#app');
+  </script>
+</body>
+</html>

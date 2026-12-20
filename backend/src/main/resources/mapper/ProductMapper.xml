@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.warehouse.mapper.ProductMapper">
+
+    <!-- 结果映射 -->
+    <resultMap id="BaseResultMap" type="com.warehouse.entity.Product">
+        <id column="id" property="id"/>
+        <result column="code" property="code"/>
+        <result column="name" property="name"/>
+        <result column="category" property="category"/>
+        <result column="unit" property="unit"/>
+        <result column="price" property="price"/>
+        <result column="remark" property="remark"/>
+        <result column="image" property="image"/>
+        <result column="warehouse_id" property="warehouseId"/>
+        <result column="warehouse_name" property="warehouseName"/>
+        <result column="quantity" property="quantity"/>
+        <result column="create_time" property="createTime"/>
+    </resultMap>
+
+    <!-- 公共列：product 主表字段 + 联表带出的仓库名、库存数量 -->
+    <sql id="Base_Column_List">
+        p.id, p.code, p.name, p.category, p.unit, p.price, p.remark, p.image,
+        p.warehouse_id,
+        w.name AS warehouse_name,
+        i.quantity,
+        p.create_time
+    </sql>
+
+    <!-- 查询全部（联表仓库与库存） -->
+    <select id="selectAll" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM product p
+        LEFT JOIN warehouse w ON p.warehouse_id = w.id
+        LEFT JOIN inventory i ON p.id = i.product_id
+        ORDER BY p.id DESC
+    </select>
+
+    <!-- 根据主键查询 -->
+    <select id="selectById" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM product p
+        LEFT JOIN warehouse w ON p.warehouse_id = w.id
+        LEFT JOIN inventory i ON p.id = i.product_id
+        WHERE p.id = #{id}
+    </select>
+
+    <!-- 新增 -->
+    <insert id="insert" parameterType="com.warehouse.entity.Product" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO product(code, name, category, unit, price, remark, image, warehouse_id, create_time)
+        VALUES(#{code}, #{name}, #{category}, #{unit}, #{price}, #{remark}, #{image}, #{warehouseId}, NOW())
+    </insert>
+
+    <!-- 更新 -->
+    <update id="update" parameterType="com.warehouse.entity.Product">
+        UPDATE product
+        <set>
+            <if test="code != null and code != ''">code = #{code},</if>
+            <if test="name != null and name != ''">name = #{name},</if>
+            <if test="category != null">category = #{category},</if>
+            <if test="unit != null">unit = #{unit},</if>
+            <if test="price != null">price = #{price},</if>
+            <if test="remark != null">remark = #{remark},</if>
+            <if test="image != null">image = #{image},</if>
+            warehouse_id = #{warehouseId},
+        </set>
+        WHERE id = #{id}
+    </update>
+
+    <!-- 删除 -->
+    <delete id="deleteById">
+        DELETE FROM product WHERE id = #{id}
+    </delete>
+
+</mapper>

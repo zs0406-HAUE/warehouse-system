@@ -1,0 +1,44 @@
+# ============================================
+# 仓库管理系统 应用配置
+# ============================================
+server:
+  port: 8080
+  servlet:
+    context-path: /
+
+spring:
+  application:
+    name: warehouse-system
+  # 静态资源禁用缓存（开发/演示环境，避免浏览器拿到旧页面）
+  web:
+    resources:
+      cache:
+        cachecontrol:
+          no-store: true
+  # 启动时执行幂等的表结构升级脚本（补齐商品编码字段等）
+  sql:
+    init:
+      mode: always
+      encoding: UTF-8
+      schema-locations: classpath:schema.sql
+  datasource:
+    # 数据库连接配置：请改成自己本地 MySQL 的账号密码
+    url: jdbc:mysql://localhost:3306/warehouse_db?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:123456}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+# MyBatis 配置
+mybatis:
+  # Mapper XML 位置
+  mapper-locations: classpath:mapper/*.xml
+  # 实体类别名包
+  type-aliases-package: com.warehouse.entity
+  configuration:
+    # 下划线转驼峰（create_time -> createTime）
+    map-underscore-to-camel-case: true
+
+# 日志级别
+logging:
+  level:
+    com.warehouse: debug

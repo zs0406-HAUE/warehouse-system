@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>仓库管理系统</title>
+  <link rel="stylesheet" href="https://unpkg.com/element-plus/dist/index.css" />
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+  <script src="https://unpkg.com/element-plus"></script>
+  <script src="https://unpkg.com/element-plus/dist/locale/zh-cn.min.js"></script>
+  <script src="https://unpkg.com/@element-plus/icons-vue"></script>
+  <script src="https://unpkg.com/axios/dist/axios.min.js"></script>
+  <style>
+    html, body { margin: 0; padding: 0; }
+    body { font-family: "Helvetica Neue", Helvetica, "PingFang SC", "Microsoft YaHei", Arial, sans-serif; }
+    .login-wrapper {
+      height: 100vh; display: flex; justify-content: center; align-items: center;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    }
+    .login-card { width: 400px; }
+    .layout-header {
+      display: flex; justify-content: space-between; align-items: center;
+      background: #fff; border-bottom: 1px solid #eee; padding: 0 20px; height: 60px;
+    }
+    .layout-aside { background: #304156; }
+    .layout-aside .el-menu { border-right: none; }
+    .app-main { padding: 20px; background: #f0f2f5; min-height: calc(100vh - 60px); }
+    .table-toolbar { margin-bottom: 15px; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <!-- 登录页 -->
+    <div v-if="!currentUser" class="login-wrapper">
+      <el-card class="login-card">
+        <h2 style="text-align:center;margin-top:0">仓库管理系统</h2>
+        <el-form :model="loginForm" label-width="70px" @submit.prevent="handleLogin">
+          <el-form-item label="用户名">
+            <el-input v-model="loginForm.username" placeholder="请输入用户名"></el-input>
+          </el-form-item>
+          <el-form-item label="密  码">
+            <el-input v-model="loginForm.password" type="password" placeholder="请输入密码" @keyup.enter="handleLogin"></el-input>
+          </el-form-item>
+          <el-form-item>
+            <el-button type="primary" style="width:100%" :loading="loginLoading" @click="handleLogin">登 录</el-button>
+          </el-form-item>
+        </el-form>
+      </el-card>
+    </div>
+
+    <!-- 主界面 -->
+    <el-container v-else style="height:100vh">
+      <el-header class="layout-header">
+        <div style="font-size:18px;font-weight:bold">仓库管理系统</div>
+        <div>
+          <span style="margin-right:15px">欢迎，{{ currentUser.username }}</span>
+          <el-button type="danger" size="small" @click="handleLogout">退出登录</el-button>
+        </div>
+      </el-header>
+      <el-container>
+        <el-aside width="200px" class="layout-aside">
+          <el-menu
+            :default-active="activeMenu"
+            background-color="#304156"
+            text-color="#fff"
+            active-text-color="#409eff"
+            @select="handleMenuSelect"
+          >
+            <el-menu-item index="user"><el-icon><User /></el-icon><span>用户管理</span></el-menu-item>
+            <el-menu-item index="product"><el-icon><Goods /></el-icon><span>商品管理</span></el-menu-item>
+            <el-menu-item index="inStock"><el-icon><Download /></el-icon><span>入库管理</span></el-menu-item>
+            <el-menu-item index="outStock"><el-icon><Upload /></el-icon><span>出库管理</span></el-menu-item>
+            <el-menu-item index="inventory"><el-icon><Search /></el-icon><span>库存查询</span></el-menu-item>
+          </el-menu>
+        </el-aside>
+        <el-main class="app-main">
+          <!-- 用户管理 -->
+          <div v-if="activeMenu==='user'">
+            <div class="table-toolbar">
+              <el-button type="primary" @click="openUserDialog()">新增用户</el-button>
+            </div>
+            <el-table :data="userList" border stripe>
+              <el-table-column prop="id" label="ID" width="80"></el-table-column>
+              <el-table-column prop="username" label="用户名"></el-table-column>
+              <el-table-column prop="realName" label="姓名"></el-table-column>
+              <el-table-column prop="role" label="角色"></el-table-column>
+              <el-table-column label="操作" width="180">
+                <template #default="scope">
+                  <el-button size="small" @click="openUserDialog(scope.row)">编辑</el-button>
+                  <el-button size="small" type="danger" @click="deleteUser(scope.row)">删除</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
+
+          <!-- 商品管理 -->
+          <div v-if="activeMenu==='product'">
+            <div class="table-toolbar">
+              <el-button type="primary" @click="openProductDialog()">新增商品</el-button>
+            </div>
+            <el-table :data="productList" border stripe>
+              <el-table-column prop="id" label="ID" width="80"></el-table-column>
+              <el-table-column prop="name" label="商品名称"></el-table-column>
+              <el-table-column prop="code" label="商品编码"></el-table-column>
+              <el-table-column prop="category" label="分类"></el-table-column>
+              <el-table-column prop="price" label="单价"></el-table-column>
+              <el-table-column prop="unit" label="单位"></el-table-column>
+              <el-table-column label="操作" width="180">
+                <template #default="scope">
+                  <el-button size="small" @click="openProductDialog(scope.row)">编辑</el-button>
+                  <el-button size="small" type="danger" @click="deleteProduct(scope.row)">删除</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
+
+          <!-- 入库管理 -->
+          <div v-if="activeMenu==='inStock'">
+            <div class="table-toolbar">
+              <el-button type="primary" @click="openInStockDialog()">新增入库</el-button>
+            </div>
+            <el-table :data="inStockList" border stripe>
+              <el-table-column prop="id" label="ID" width="80"></el-table-column>
+              <el-table-column label="商品名称">
+                <template #default="scope">{{ getProductName(scope.row.productId) }}</template>
+              </el-table-column>
+              <el-table-column prop="quantity" label="数量"></el-table-column>
+              <el-table-column prop="operator" label="操作人"></el-table-column>
+              <el-table-column prop="remark" label="备注"></el-table-column>
+              <el-table-column label="时间" width="160">
+                <template #default="scope">{{ formatDate(scope.row.createTime) }}</template>
+              </el-table-column>
+            </el-table>
+          </div>
+
+          <!-- 出库管理 -->
+          <div v-if="activeMenu==='outStock'">
+            <div class="table-toolbar">
+              <el-button type="primary" @click="openOutStockDialog()">新增出库</el-button>
+            </div>
+            <el-table :data="outStockList" border stripe>
+              <el-table-column prop="id" label="ID" width="80"></el-table-column>
+              <el-table-column label="商品名称">
+                <template #default="scope">{{ getProductName(scope.row.productId) }}</template>
+              </el-table-column>
+              <el-table-column prop="quantity" label="数量"></el-table-column>
+              <el-table-column prop="operator" label="操作人"></el-table-column>
+              <el-table-column prop="remark" label="备注"></el-table-column>
+              <el-table-column label="时间" width="160">
+                <template #default="scope">{{ formatDate(scope.row.createTime) }}</template>
+              </el-table-column>
+            </el-table>
+          </div>
+
+          <!-- 库存查询 -->
+          <div v-if="activeMenu==='inventory'">
+            <el-table :data="inventoryList" border stripe>
+              <el-table-column prop="productId" label="商品ID" width="100"></el-table-column>
+              <el-table-column prop="productName" label="商品名称"></el-table-column>
+              <el-table-column prop="stockQuantity" label="库存数量"></el-table-column>
+            </el-table>
+          </div>
+        </el-main>
+      </el-container>
+    </el-container>
+
+    <!-- 用户对话框 -->
+    <el-dialog v-model="userDialogVisible" :title="userForm.id ? '编辑用户' : '新增用户'" width="500px">
+      <el-form :model="userForm" label-width="80px">
+        <el-form-item label="用户名"><el-input v-model="userForm.username"></el-input></el-form-item>
+        <el-form-item label="密码" v-if="!userForm.id"><el-input v-model="userForm.password" type="password"></el-input></el-form-item>
+        <el-form-item label="姓名"><el-input v-model="userForm.realName"></el-input></el-form-item>
+        <el-form-item label="角色"><el-input v-model="userForm.role"></el-input></el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="userDialogVisible=false">取消</el-button>
+        <el-button type="primary" @click="saveUser">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 商品对话框 -->
+    <el-dialog v-model="productDialogVisible" :title="productForm.id ? '编辑商品' : '新增商品'" width="500px">
+      <el-form :model="productForm" label-width="80px">
+        <el-form-item label="商品名称"><el-input v-model="productForm.name"></el-input></el-form-item>
+        <el-form-item label="商品编码"><el-input v-model="productForm.code"></el-input></el-form-item>
+        <el-form-item label="分类"><el-input v-model="productForm.category"></el-input></el-form-item>
+        <el-form-item label="单价"><el-input v-model.number="productForm.price" type="number"></el-input></el-form-item>
+        <el-form-item label="单位"><el-input v-model="productForm.unit"></el-input></el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="productDialogVisible=false">取消</el-button>
+        <el-button type="primary" @click="saveProduct">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 入库对话框 -->
+    <el-dialog v-model="inStockDialogVisible" title="新增入库" width="500px">
+      <el-form :model="inStockForm" label-width="80px">
+        <el-form-item label="商品">
+          <el-select v-model="inStockForm.productId" placeholder="请选择商品" style="width:100%">
+            <el-option v-for="p in productList" :key="p.id" :label="p.name" :value="p.id"></el-option>
+          </el-select>
+        </el-form-item>
+        <el-form-item label="数量"><el-input v-model.number="inStockForm.quantity" type="number"></el-input></el-form-item>
+        <el-form-item label="操作人"><el-input v-model="inStockForm.operator"></el-input></el-form-item>
+        <el-form-item label="备注"><el-input v-model="inStockForm.remark" type="textarea"></el-input></el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="inStockDialogVisible=false">取消</el-button>
+        <el-button type="primary" @click="saveInStock">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 出库对话框 -->
+    <el-dialog v-model="outStockDialogVisible" title="新增出库" width="500px">
+      <el-form :model="outStockForm" label-width="80px">
+        <el-form-item label="商品">
+          <el-select v-model="outStockForm.productId" placeholder="请选择商品" style="width:100%">
+            <el-option v-for="p in productList" :key="p.id" :label="p.name" :value="p.id"></el-option>
+          </el-select>
+        </el-form-item>
+        <el-form-item label="数量"><el-input v-model.number="outStockForm.quantity" type="number"></el-input></el-form-item>
+        <el-form-item label="操作人"><el-input v-model="outStockForm.operator"></el-input></el-form-item>
+        <el-form-item label="备注"><el-input v-model="outStockForm.remark" type="textarea"></el-input></el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="outStockDialogVisible=false">取消</el-button>
+        <el-button type="primary" @click="saveOutStock">保存</el-button>
+      </template>
+    </el-dialog>
+  </div>
+
+  <script>
+    const { createApp, reactive, ref } = Vue;
+
+    // axios 实例，baseURL 相对路径 /api
+    const api = axios.create({ baseURL: '/api' });
+    // 响应拦截器：统一判断 code !== 200 弹出后端 msg
+    api.interceptors.response.use(
+      (res) => {
+        const data = res.data;
+        if (data.code !== 200) {
+          ElementPlus.ElMessage.error(data.msg || '操作失败');
+          return Promise.reject(data);
+        }
+        return data;
+      },
+      (err) => {
+        ElementPlus.ElMessage.error('网络请求失败，请确认后端服务已启动');
+        return Promise.reject(err);
+      }
+    );
+
+    const app = createApp({
+      setup() {
+        // 登录状态
+        const loginForm = reactive({ username: 'admin', password: '123456' });
+        const loginLoading = ref(false);
+        const currentUser = ref(JSON.parse(sessionStorage.getItem('warehouse_user') || 'null'));
+
+        // 当前菜单
+        const activeMenu = ref('user');
+
+        // 列表数据
+        const userList = ref([]);
+        const productList = ref([]);
+        const inStockList = ref([]);
+        const outStockList = ref([]);
+        const inventoryList = ref([]);
+
+        // 对话框与表单
+        const userDialogVisible = ref(false);
+        const userForm = reactive({ id: null, username: '', password: '', realName: '', role: '' });
+        const productDialogVisible = ref(false);
+        const productForm = reactive({ id: null, name: '', code: '', category: '', price: null, unit: '' });
+        const inStockDialogVisible = ref(false);
+        const inStockForm = reactive({ productId: null, quantity: null, operator: '', remark: '' });
+        const outStockDialogVisible = ref(false);
+        const outStockForm = reactive({ productId: null, quantity: null, operator: '', remark: '' });
+
+        // 日期格式化过滤器 YYYY-MM-DD HH:mm
+        const formatDate = (d) => {
+          if (!d) return '';
+          const date = new Date(d);
+          if (isNaN(date.getTime())) return '';
+          const pad = (n) => String(n).padStart(2, '0');
+          return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+        };
+        // 根据 productId 映射商品名
+        const getProductName = (id) => {
+          const p = productList.value.find((x) => x.id === id);
+          return p ? p.name : '-';
+        };
+
+        // 登录
+        const handleLogin = async () => {
+          loginLoading.value = true;
+          try {
+            const res = await api.post('/login', loginForm);
+            currentUser.value = res.data;
+            sessionStorage.setItem('warehouse_user', JSON.stringify(res.data));
+            ElementPlus.ElMessage.success('登录成功');
+            loadUsers();
+          } catch (e) {
+            // 拦截器已提示
+          } finally {
+            loginLoading.value = false;
+          }
+        };
+
+        const handleLogout = () => {
+          sessionStorage.removeItem('warehouse_user');
+          currentUser.value = null;
+        };
+
+        // 菜单切换时按需加载数据
+        const handleMenuSelect = (index) => {
+          activeMenu.value = index;
+          if (index === 'user') loadUsers();
+          else if (index === 'product') loadProducts();
+          else if (index === 'inStock') { loadProducts(); loadInStock(); }
+          else if (index === 'outStock') { loadProducts(); loadOutStock(); }
+          else if (index === 'inventory') loadInventory();
+        };
+
+        // 数据加载
+        const loadUsers = async () => {
+          const res = await api.get('/user/list');
+          userList.value = res.data || [];
+        };
+        const loadProducts = async () => {
+          const res = await api.get('/product/list');
+          productList.value = res.data || [];
+        };
+        const loadInStock = async () => {
+          const res = await api.get('/inStock/list');
+          inStockList.value = res.data || [];
+        };
+        const loadOutStock = async () => {
+          const res = await api.get('/outStock/list');
+          outStockList.value = res.data || [];
+        };
+        const loadInventory = async () => {
+          const res = await api.get('/inventory/list');
+          inventoryList.value = res.data || [];
+        };
+
+        // 用户 CRUD
+        const openUserDialog = (row) => {
+          if (row) Object.assign(userForm, row);
+          else Object.assign(userForm, { id: null, username: '', password: '', realName: '', role: '' });
+          userDialogVisible.value = true;
+        };
+        const saveUser = async () => {
+          if (userForm.id) {
+            await api.put('/user', userForm);
+            ElementPlus.ElMessage.success('更新成功');
+          } else {
+            await api.post('/user', userForm);
+            ElementPlus.ElMessage.success('新增成功');
+          }
+          userDialogVisible.value = false;
+          loadUsers();
+        };
+        const deleteUser = (row) => {
+          ElementPlus.ElMessageBox.confirm('确认删除该用户？', '提示', { type: 'warning' })
+            .then(async () => {
+              await api.delete(`/user/${row.id}`);
+              ElementPlus.ElMessage.success('删除成功');
+              loadUsers();
+            })
+            .catch(() => {});
+        };
+
+        // 商品 CRUD
+        const openProductDialog = (row) => {
+          if (row) Object.assign(productForm, row);
+          else Object.assign(productForm, { id: null, name: '', code: '', category: '', price: null, unit: '' });
+          productDialogVisible.value = true;
+        };
+        const saveProduct = async () => {
+          if (productForm.id) {
+            await api.put('/product', productForm);
+            ElementPlus.ElMessage.success('更新成功');
+          } else {
+            await api.post('/product', productForm);
+            ElementPlus.ElMessage.success('新增成功');
+          }
+          productDialogVisible.value = false;
+          loadProducts();
+        };
+        const deleteProduct = (row) => {
+          ElementPlus.ElMessageBox.confirm('确认删除该商品？', '提示', { type: 'warning' })
+            .then(async () => {
+              await api.delete(`/product/${row.id}`);
+              ElementPlus.ElMessage.success('删除成功');
+              loadProducts();
+            })
+            .catch(() => {});
+        };
+
+        // 入库
+        const openInStockDialog = () => {
+          Object.assign(inStockForm, { productId: null, quantity: null, operator: currentUser.value ? currentUser.value.username : '', remark: '' });
+          inStockDialogVisible.value = true;
+        };
+        const saveInStock = async () => {
+          await api.post('/inStock', inStockForm);
+          ElementPlus.ElMessage.success('入库成功');
+          inStockDialogVisible.value = false;
+          loadInStock();
+        };
+
+        // 出库（库存不足等失败由拦截器统一弹出后端 msg）
+        const openOutStockDialog = () => {
+          Object.assign(outStockForm, { productId: null, quantity: null, operator: currentUser.value ? currentUser.value.username : '', remark: '' });
+          outStockDialogVisible.value = true;
+        };
+        const saveOutStock = async () => {
+          await api.post('/outStock', outStockForm);
+          ElementPlus.ElMessage.success('出库成功');
+          outStockDialogVisible.value = false;
+          loadOutStock();
+        };
+
+        // 已登录状态下首次进入加载默认菜单数据
+        if (currentUser.value) {
+          loadUsers();
+        }
+
+        return {
+          loginForm, loginLoading, currentUser, activeMenu,
+          userList, productList, inStockList, outStockList, inventoryList,
+          userDialogVisible, userForm, productDialogVisible, productForm,
+          inStockDialogVisible, inStockForm, outStockDialogVisible, outStockForm,
+          formatDate, getProductName,
+          handleLogin, handleLogout, handleMenuSelect,
+          openUserDialog, saveUser, deleteUser,
+          openProductDialog, saveProduct, deleteProduct,
+          openInStockDialog, saveInStock,
+          openOutStockDialog, saveOutStock,
+        };
+      }
+    });
+
+    // 注册 Element Plus 中文语言包
+    app.use(ElementPlus, { locale: ElementPlusLocaleZhCn });
+    // 注册所有图标
+    for (const [key, component] of Object.entries(ElementPlusIconsVue)) {
+      app.component(key, component);
+    }
+    app.mount('#app');
+  </script>
+</body>
+</html>
